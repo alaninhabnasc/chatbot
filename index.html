@@ -94,7 +94,6 @@ border-radius:10px;
 cursor:pointer
 }
 
-/* BOTÃO DE ÁUDIO */
 .audio-btn{
 background:none;
 color:#4b0082;
@@ -109,7 +108,6 @@ cursor:pointer
 opacity:0.7
 }
 
-/* BOTÃO DO MICROFONE */
 .mic-btn{
 background:#7b43b4;
 color:white;
@@ -173,7 +171,6 @@ let audioBtn=document.createElement("button");
 audioBtn.className="audio-btn";
 audioBtn.textContent="🔊";
 audioBtn.title="Ouvir mensagem";
-audioBtn.setAttribute("aria-label","Ouvir mensagem");
 
 audioBtn.onclick=()=>{
 
@@ -182,9 +179,7 @@ alert("Seu navegador não suporta leitura em voz alta.");
 return;
 }
 
-if(window.speechSynthesis.speaking){
 window.speechSynthesis.cancel();
-}
 
 let fala=new SpeechSynthesisUtterance(d.dataset.speech);
 fala.lang="pt-BR";
@@ -220,88 +215,162 @@ window.SpeechRecognition || window.webkitSpeechRecognition;
 
 let recognition=null;
 let ouvindo=false;
+let finalTranscript="";
+
+function resetMic(){
+
+ouvindo=false;
+
+const micBtn=document.getElementById("micBtn");
+const input=document.getElementById("userInput");
+
+micBtn.classList.remove("ouvindo");
+micBtn.textContent="🎤";
+input.placeholder="Digite ou fale aqui...";
+
+recognition=null;
+}
 
 function startMic(){
 
 if(!SpeechRecognition){
-alert("Seu navegador não suporta reconhecimento de voz. Tente usar o Google Chrome.");
+alert("Reconhecimento de voz não disponível. Abra o DialogX pelo Google Chrome.");
 return;
 }
 
 if(ouvindo){
+
+if(recognition){
 recognition.stop();
+}
+
 return;
 }
 
 const input=document.getElementById("userInput");
 const micBtn=document.getElementById("micBtn");
 
-// Cria uma nova instância a cada utilização
-recognition=new SpeechRecognition();
+// Guarda o texto que já estava digitado
+const textoAnterior=input.value.trim();
 
-recognition.lang="pt-BR";
-recognition.continuous=false;
-recognition.interimResults=true;
+finalTranscript="";
 
-recognition.onstart=()=>{
+// Cria uma nova sessão para cada gravação
+const novaRecognition=new SpeechRecognition();
+
+recognition=novaRecognition;
+
+novaRecognition.lang="pt-BR";
+novaRecognition.continuous=false;
+novaRecognition.interimResults=true;
+novaRecognition.maxAlternatives=1;
+
+novaRecognition.onstart=()=>{
+
 ouvindo=true;
+
 micBtn.classList.add("ouvindo");
 micBtn.textContent="🔴";
+
 input.placeholder="Estou ouvindo...";
 };
 
-recognition.onresult=(event)=>{
+novaRecognition.onresult=(event)=>{
 
-let transcricao="";
+let textoParcial="";
 
-for(let i=0;i<event.results.length;i++){
-transcricao+=event.results[i][0].transcript;
+for(let i=event.resultIndex;i<event.results.length;i++){
+
+let resultado=event.results[i];
+
+if(resultado.isFinal){
+finalTranscript+=resultado[0].transcript;
+}else{
+textoParcial+=resultado[0].transcript;
 }
 
-input.value=transcricao;
+}
+
+let transcricao=(finalTranscript+" "+textoParcial).trim();
+
+input.value=[textoAnterior,transcricao]
+.filter(Boolean)
+.join(" ");
+
 };
 
-recognition.onend=()=>{
-ouvindo=false;
-micBtn.classList.remove("ouvindo");
-micBtn.textContent="🎤";
-input.placeholder="Digite ou fale aqui...";
-recognition=null;
+novaRecognition.onnomatch=()=>{
+console.log("Nenhuma fala foi reconhecida.");
 };
 
-recognition.onerror=(event)=>{
-ouvindo=false;
-micBtn.classList.remove("ouvindo");
-micBtn.textContent="🎤";
-input.placeholder="Digite ou fale aqui...";
-recognition=null;
+novaRecognition.onerror=(event)=>{
+
+console.log("Erro no microfone:",event.error);
+
+resetMic();
 
 if(event.error==="not-allowed"){
 alert("Permita o acesso ao microfone nas configurações do navegador.");
 }
+
+else if(event.error==="no-speech"){
+alert("Não detectamos sua voz. Tente falar novamente.");
+}
+
+else if(event.error==="network"){
+alert("Erro de conexão no reconhecimento de voz. Verifique sua internet.");
+}
+
+else if(event.error==="audio-capture"){
+alert("Não foi possível encontrar um microfone.");
+}
+
+else if(event.error==="service-not-allowed"){
+alert("O navegador não permitiu utilizar o serviço de reconhecimento de voz.");
+}
+
+};
+
+novaRecognition.onend=()=>{
+
+if(recognition===novaRecognition){
+resetMic();
+}
+
 };
 
 try{
-recognition.start();
+
+novaRecognition.start();
+
 }catch(error){
-ouvindo=false;
-micBtn.classList.remove("ouvindo");
-micBtn.textContent="🎤";
-recognition=null;
+
+console.log(error);
+resetMic();
+
+alert("Não foi possível iniciar o microfone. Tente novamente.");
+
 }
+
 }
 
 // MENSAGENS INICIAIS
 window.onload=()=>{
+
 botMessage("Olá! 💜");
 botMessage("Bem-vindo ao Salão Bella Estética.");
 botMessage("Antes de começarmos, escolha o tipo de atendimento:");
 botMessage("1️⃣ Detalhado\n2️⃣ Direto");
+
 };
 
 // ENVIAR COM ENTER
 document.getElementById("userInput").addEventListener("keydown",e=>{
-if(e.key==="Enter")sendMessage();
+
+if(e.key==="Enter"){
+sendMessage();
+}
+
 });
 
 // ENVIAR MENSAGEM
@@ -322,19 +391,24 @@ input.value="";
 if(!modo){
 
 if(msg=="1"||msg.toLowerCase().includes("detal")){
+
 modo="detalhado";
 botMessage("Perfeito! Farei um atendimento acolhedor e detalhado. 😊");
 return;
+
 }
 
 if(msg=="2"||msg.toLowerCase().includes("dire")){
+
 modo="direto";
 botMessage("Perfeito! Responderei de forma rápida e objetiva. 👍");
 return;
+
 }
 
 botMessage("Escolha 1 para Detalhado ou 2 para Direto.");
 return;
+
 }
 
 let estilo=modo==="detalhado"
@@ -365,6 +439,7 @@ botMessage(txt);
 }catch(e){
 
 document.querySelector(".bot:last-child").remove();
+
 botMessage("Desculpe, não conseguimos entender, por favor repetir.");
 
 }
